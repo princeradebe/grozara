@@ -161,12 +161,12 @@ export const peek = (invite: string, secret: string) => ask("live_peek", { p_inv
 
 const PICTURE_TYPES = ["image/avif", "image/heic"];
 
-/** A sticker's picture, or null when it can't be had, perhaps because it is still on its way. */
+/** A sticker's picture, or null when it isn't one this page can use. Throws when it may still come. */
 export async function picture(listID: string, pictureID: string): Promise<Blob | null> {
   // The server's rules compare the path letter by letter, and its IDs are in small letters.
   const path = `storage/v1/object/authenticated/live-photos/${listID}/${pictureID}`.toLowerCase();
   const response = await send(path, await token(), { method: "GET" });
-  if (!response.ok) return null;
-  const blob = await response.blob().catch(() => null);
-  return blob && PICTURE_TYPES.includes(blob.type) && blob.size <= 1024 * 1024 ? blob : null;
+  const blob = response.ok ? await response.blob().catch(() => null) : null;
+  if (!blob) throw new ServerProblem("unreachable");
+  return PICTURE_TYPES.includes(blob.type) && blob.size <= 1024 * 1024 ? blob : null;
 }
