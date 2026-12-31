@@ -110,7 +110,7 @@ function Row({ thing, listID, list }: { thing: Thing; listID: string; list: Shar
       {isUndecided ? (
         <div className="px-4 pb-4 sm:px-6">
           <p className="text-sm">There are two in the trolleys now. Keep both?</p>
-          <div className="mt-2 flex gap-3">
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 sm:gap-3">
             <button type="button" className={SECOND_BUTTON} onClick={() => list.decide(id, true)}>
               Keep both
             </button>
