@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["2Q5M2CKFX7.za.co.hotfix.grozara"],
+        "components": [{ "/": "/j/*", "comment": "Invites to shared lists" }]
+      }
+    ]
+  }
+}

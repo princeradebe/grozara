@@ -26,12 +26,15 @@ factual line the page uses lives in `src/content/site.ts`; change facts there, n
 - **Loyalty cards**: 80 South African card templates; add a card by scanning its barcode,
   importing a screenshot, or typing the number; a wallet that stacks your cards; the screen
   brightens at the till; favourites on Home.
-- **Shared lists and live shopping**: share a list with friends and family; everyone sees items
-  ticked off live while someone is at the shop, and items added from home appear straight away.
+- **Shared lists and live shopping** (in version 1.0): send friends and family a link, up to six people
+  on a list; everyone sees items ticked off live while someone is at the shop, and items added from
+  home appear straight away. Someone without the app opens the link in a browser, where they can look
+  and tick but not add. A list can also go as text or a picture.
 - **Face ID lock**: an optional app lock.
-- **Price**: free to use, with optional extras.
+- **Price**: free to use.
 
-Owner decisions (Sep 27): shared lists are presented as live; the page makes **no on-device or
+Owner decisions (Dec 31): shared lists are in version 1.0 and presented as live, and there's no
+mention of optional extras. The homepage still makes (Sep 27) **no on-device or
 privacy claims** ("stored on your phone", "nothing in the cloud", "works offline", "no account
 needed"). Don't imply prices, specials or release dates.
 The app is in beta (TestFlight). The page shows the **official** App Store and Google Play badges
@@ -42,6 +45,18 @@ backend decision first (ask).
 
 **Tone**: warm, playful, confident, a little South African ("lekker", "sho't left" used sparingly).
 Headlines short, verbs first.
+
+## The invite page
+
+`/j/<id>#<secret>` is where a shared list's link leads without the app: look first, tick next.
+`src/lib/live/` holds the rules for changes, which must match the app's `Domain/LiveLists`, and
+`src/components/invite/` the page. The secret after the `#` never leaves the browser except in the
+body of a call to Grozara's server: keep it out of addresses, logs and other sites. Chat previews
+show the same general words for every link.
+
+The server's address and its public key are in `src/lib/live/server.ts`, the same as in the app's
+`AccountServer.swift`. Phones with the app open these links in it because of
+`public/.well-known/apple-app-site-association`.
 
 ## The worlds
 
