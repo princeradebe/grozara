@@ -29,11 +29,14 @@ export function joinWords(why: Why): Words {
 /** The line above a list that can't be brought up to date. */
 export function troubleWords(why: Why, waiting: number): string {
   const ticks = waiting === 1 ? "Your last tick is" : `${waiting} ticks are`;
+  const they = waiting === 1 ? "it" : "they";
   switch (why) {
     case "unreachable":
-      return waiting ? `No signal. ${ticks} saved here and will be sent when you have some.` : "No signal. This is the list as you last saw it.";
+      return waiting
+        ? `No signal. ${ticks} saved here. Keep this page open and ${they}’ll be sent when you have some.`
+        : "No signal. This is the list as you last saw it.";
     case "enoughForToday":
-      return `That’s a lot for one day. ${waiting ? `${ticks} saved here and will be sent tomorrow.` : "New ticks show up again tomorrow."}`;
+      return `That’s a lot for one day. ${waiting ? `${ticks} saved here. Open this page again tomorrow and ${they}’ll be sent.` : "New ticks show up again tomorrow."}`;
     default:
       return `Something went wrong. ${waiting ? `${ticks} saved here. ` : ""}Grozara keeps trying.`;
   }
