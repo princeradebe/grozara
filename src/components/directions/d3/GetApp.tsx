@@ -17,7 +17,7 @@ export function GetApp() {
               className="bg-label px-6 pt-20 pb-24 text-center sm:px-14 lg:pt-24 lg:pb-28"
               style={{ clipPath: tornEdge({ top: true, bottom: true, depth: 12, teeth: 44, seed: 21 }) }}
             >
-              <Kicker tone="lime">Free, with optional extras</Kicker>
+              <Kicker tone="lime">Free to use</Kicker>
               <h2 id="d3-get" className="mt-7 font-display text-5xl leading-[0.96] tracking-tight sm:text-7xl lg:text-8xl">
                 {withSquiggle(SIGN_OFF, "sorted.", "text-coral")}
               </h2>
