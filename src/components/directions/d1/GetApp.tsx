@@ -13,13 +13,13 @@ export function GetAppSection() {
         <div className="pointer-events-none absolute -right-40 -bottom-60 size-[40rem] rounded-full bg-[radial-gradient(circle,rgba(126,195,64,0.3),transparent_65%)]" />
 
         <div className="relative z-10 px-7 pt-14 sm:px-12 sm:pt-16 lg:max-w-[44rem] lg:px-16 lg:py-24">
-          <Kicker tone="dark">Free, with optional extras</Kicker>
+          <Kicker tone="dark">Free to use</Kicker>
           <h2 id="get-title" className="mt-7 font-display text-5xl leading-[0.98] tracking-tight text-label sm:text-6xl lg:text-7xl">
             Ready for your next shop?
           </h2>
           <p className="mt-4 font-hand text-4xl text-lime-bright sm:text-5xl">{SIGN_OFF}</p>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-mist/70">
-            Grozara is in beta right now and coming soon to the App Store and Google Play.
+            Grozara is coming to the App Store first. The Android app comes after that.
           </p>
           <StoreBadges height={56} apple="white" className="mt-10 text-mist" />
         </div>

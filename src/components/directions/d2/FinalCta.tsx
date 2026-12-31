@@ -71,7 +71,7 @@ export function FinalCta() {
         </h2>
         <p className="dir-reveal mt-4 font-hand text-4xl text-lime-bright sm:text-5xl">{SIGN_OFF}</p>
         <p className="dir-reveal mx-auto mt-6 max-w-xl text-lg leading-relaxed text-mist/75">
-          Grozara is in beta right now and coming soon to the App Store and Google Play. Free to use, with optional extras.
+          Grozara is free to use. It’s coming to the App Store first, and the Android app comes after that.
         </p>
         <StoreBadges apple="white" height={60} center className="dir-reveal mt-10 text-mist" />
       </div>

@@ -21,7 +21,7 @@ const caveat = Caveat({
 
 const TITLE = "Grozara: your lists and loyalty cards, together";
 const DESCRIPTION =
-  "Grozara is the shopping app for South Africans: simple lists, Boyfriend Mode photo lists, shared lists you shop together live, and all your loyalty cards in one place. Coming soon to the App Store and Google Play.";
+  "Grozara is the shopping app for South Africans: simple lists, Boyfriend Mode photo lists, shared lists you shop together live, and all your loyalty cards in one place. Coming soon to the App Store.";
 
 // The share image and icons are files in app/ (opengraph-image.jpg, twitter-image.jpg, icon.svg,
 // apple-icon.png); Next adds their tags. metadataBase makes their URLs absolute, which link

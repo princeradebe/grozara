@@ -24,8 +24,8 @@ function Slot({ href, children }: { href: string | null; children: React.ReactNo
 /**
  * The App Store and Google Play badges side by side. `height` is the visible badge height where
  * there's room; on a narrower screen both shrink together to stay on one line (a container query
- * on the row's width), never below the 40px Apple asks for. Until the store links exist the badges
- * aren't links and a "Coming soon" caption sits above them. `center` centres both.
+ * on the row's width), never below the 40px Apple asks for. A badge without its store link isn't a
+ * link, and a caption above says what's coming. `center` centres both.
  */
 export function StoreBadges({
   height = 48,
@@ -40,32 +40,33 @@ export function StoreBadges({
   center?: boolean;
   className?: string;
 }) {
-  const live = STORE_LINKS.appStore !== null && STORE_LINKS.googlePlay !== null;
+  const { appStore, googlePlay } = STORE_LINKS;
+  const coming = appStore ? (googlePlay ? null : "Google Play coming soon") : "Coming soon";
   // Every size below is a multiple of --h, the badge height that fits.
   const h = (multiple: number) => `calc(var(--h) * ${multiple})`;
   return (
     <div className={`@container w-full ${center ? "text-center" : ""} ${className}`}>
-      {caption && !live ? (
-        <p className="mb-3 text-xs font-semibold tracking-[0.14em] uppercase opacity-65">Coming soon</p>
+      {caption && coming ? (
+        <p className="mb-3 text-xs font-semibold tracking-[0.14em] uppercase opacity-65">{coming}</p>
       ) : null}
       <div
         className={`flex flex-wrap items-center ${center ? "justify-center" : ""}`}
         style={{ "--h": `max(40px, min(${height}px, 100cqw / ${ROW_RATIO.toFixed(4)}))`, gap: h(GAP) } as React.CSSProperties}
       >
-        <Slot href={STORE_LINKS.appStore}>
+        <Slot href={appStore}>
           <Image
             src={`/badges/app-store-${apple}.svg`}
-            alt={live ? "Download on the App Store" : "App Store, coming soon"}
+            alt={appStore ? "Download on the App Store" : "App Store, coming soon"}
             width={120}
             height={40}
             style={{ height: "var(--h)", width: h(APPLE_RATIO) }}
           />
         </Slot>
-        <Slot href={STORE_LINKS.googlePlay}>
+        <Slot href={googlePlay}>
           <span className="relative block" style={{ width: h(GOOGLE.w / GOOGLE.h), height: "var(--h)" }}>
             <Image
               src="/badges/google-play.png"
-              alt={live ? "Get it on Google Play" : "Google Play, coming soon"}
+              alt={googlePlay ? "Get it on Google Play" : "Google Play, coming soon"}
               width={GOOGLE.fileW}
               height={GOOGLE.fileH}
               unoptimized
