@@ -5,6 +5,7 @@ import {
   type JsonObject,
   type Outbox,
   type Refusal,
+  type Stamp,
   apply,
   asID,
   asObject,
@@ -12,9 +13,11 @@ import {
   correct,
   fieldKey,
   make,
+  makeAfter,
   observe,
   readChange,
   settle,
+  timeOn,
   writeChange,
 } from "./merge";
 import { type Why, call, whyOf } from "./server";
@@ -34,6 +37,8 @@ export type Thing = {
   gotBy: string;
   /** This person and someone else both have one, and nobody has said which goes back. */
   isUndecided: boolean;
+  /** Nobody is getting it in the shop that is going on. */
+  isLeftOut: boolean;
 };
 
 export type View = {
@@ -55,6 +60,7 @@ const NOTHING: View = { isLoaded: false, name: "", things: [], members: [], wait
 const JUST_NOW = 4_000;
 const LONGEST_SHOP = 8 * 60 * 60 * 1000;
 const MOST_AT_ONCE = 200;
+const MOST_ROUNDS_TO_LEAVE = 6;
 
 /** One line, without letters that can't be seen or that turn the words around them. */
 export const line = (json: Json | undefined, most = 200) =>
@@ -140,6 +146,8 @@ export class SharedList {
       }
       return;
     }
+    const replaced = this.fields.get(fieldKey(itemID, "item.isCompleted"));
+    if (replaced) outbox.seen = { ...outbox.seen, [itemID]: replaced.at };
     this.change(outbox, itemID, "item.isCompleted", !isGot);
   }
 
@@ -153,6 +161,12 @@ export class SharedList {
 
   /** Null when they are off the list, or why not. */
   async leave(): Promise<Why | null> {
+    // The others get what was just ticked here. Afterwards the server takes nothing more.
+    try {
+      for (let round = 0; round < MOST_ROUNDS_TO_LEAVE && readOutbox(this.id)?.pending.length; round++) await this.send();
+    } catch (error) {
+      if (whyOf(error) === "unreachable") return "unreachable";
+    }
     try {
       await call("live_leave", { p_list: this.id });
     } catch (error) {
@@ -280,28 +294,29 @@ export class SharedList {
     const { phone } = this.me;
     const wasGot = (item: string | null) => this.fields.get(fieldKey(item, "item.isCompleted"))?.value === true;
     const theirTicks = changes.filter(
-      ({ field, value, at }) => field === "item.isCompleted" && value === true && at.device !== phone && at.ms > 0,
+      ({ item, field, value, at }) =>
+        item && field === "item.isCompleted" && value === true && at.device !== phone && at.ms > 0 && !isRepeat(outbox, item, at),
     );
     if (this.view.isLoaded) {
       for (const { item } of theirTicks) if (item && !wasGot(item)) this.arrivals.set(item, Date.now());
     }
     const myTicks = outbox.pending.filter(({ field, value }) => field === "item.isCompleted" && value === true);
+    const before = this.withWaiting(outbox);
     for (const change of changes) observe(outbox.clock, change.at);
     apply(this.fields, changes);
     this.cursor = number(answer.cursor);
     finish(outbox);
 
     // Two people ticked the same thing before either knew. One tick replaces the other, so this is
-    // the only trace that there are two in the trolleys.
+    // the only trace that there are two in the trolleys. Not for a tick that was already sent: only the
+    // latest change gets here, so theirs may be an un-tick by accident that they put right.
     for (const theirs of theirTicks) {
-      const mine = myTicks.find(({ item }) => item === theirs.item);
-      if (!mine || !theirs.item || Math.abs(mine.at.ms - theirs.at.ms) >= LONGEST_SHOP) continue;
-      const fields = this.withWaiting(outbox);
-      if (fields.get(fieldKey(theirs.item, "item.isCompleted"))?.value !== true) continue;
-      const known = gotTwice(fields, theirs.item)?.who ?? [];
-      if (known.includes(phone) && known.includes(theirs.at.device)) continue;
-      make(outbox, theirs.item, "item.gotTwice", bothGot([...known, theirs.at.device, phone]), Date.now());
-      this.askAgain = true;
+      if (!myTicks.some(({ item }) => item === theirs.item)) continue;
+      if (noteGotTwice(outbox, before, this.withWaiting(outbox), theirs)) this.askAgain = true;
+    }
+    if (outbox.seen) {
+      const isWaiting = (id: string) => outbox.pending.some(({ item, field }) => item === id && field === "item.isCompleted");
+      outbox.seen = Object.fromEntries(Object.entries(outbox.seen).filter(([id]) => isWaiting(id)));
     }
     saveOutbox(this.id, outbox);
     return changes;
@@ -326,7 +341,7 @@ export class SharedList {
     this.view = {
       ...this.view,
       name: line(fields.get(fieldKey(null, "list.name"))?.value) || "Shared list",
-      things: this.things(fields),
+      things: this.things(fields, shopStart(fields, outbox ? timeOn(outbox.clock, Date.now()) : Date.now())),
       members: this.members,
       waiting: new Set(outbox?.pending.map(({ item }) => item)).size,
       ...changes,
@@ -334,7 +349,7 @@ export class SharedList {
     for (const watcher of this.watchers) watcher();
   }
 
-  private things(fields: Fields): Thing[] {
+  private things(fields: Fields, start: number | null): Thing[] {
     const things: (Thing & { order: number })[] = [];
     for (const { item, field, value } of fields.values()) {
       if (!item || field !== "item.isDeleted" || value !== false) continue;
@@ -356,6 +371,7 @@ export class SharedList {
         isGot: get("item.isCompleted") === true,
         gotBy: listed([...new Set(holders.map((device) => this.nameOf(device)))].sort((a, b) => Number(b === "You") - Number(a === "You"))),
         isUndecided: isMine && both?.outcome === undefined && both !== null,
+        isLeftOut: isLeftOut(fields, item, start),
       });
     }
     return things.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1));
@@ -370,8 +386,13 @@ type Both = { who: string[]; outcome: "both" | "back" | undefined; author: strin
 function gotTwice(fields: Fields, itemID: string): Both | null {
   const tick = fields.get(fieldKey(itemID, "item.isCompleted"));
   const note = fields.get(fieldKey(itemID, "item.gotTwice"));
-  const value = asObject(note?.value);
-  if (!note || !value || tick?.value !== true || compareStamps(note.at, tick.at) <= 0) return null;
+  if (!note || tick?.value !== true || compareStamps(note.at, tick.at) <= 0) return null;
+  return readBoth(note);
+}
+
+function readBoth(note: Change): Both | null {
+  const value = asObject(note.value);
+  if (!value) return null;
   const who = array(value.who).flatMap((device) => asID(device) ?? []);
   const outcome = value.outcome === "both" || value.outcome === "back" ? value.outcome : undefined;
   return who.length > 1 ? { who, outcome, author: note.at.device } : null;
@@ -384,4 +405,72 @@ function holdersOf(fields: Fields, itemID: string): string[] {
   const both = gotTwice(fields, itemID);
   if (both) return both.outcome === "back" ? both.who.filter((device) => device !== both.author) : both.who;
   return tick.at.ms > 0 ? [tick.at.device] : [];
+}
+
+const isRepeat = (outbox: Outbox, itemID: string, at: Stamp) => {
+  const seen = outbox.seen?.[itemID];
+  return seen !== undefined && compareStamps(at, seen) <= 0;
+};
+
+/**
+ * Notes that this phone and theirs both have it, as the app does (LiveListReplica.noteGotTwice). The
+ * note comes just after the tick it is about, so what someone then decides always wins over a phone
+ * that hears late. False when there is nothing new to say.
+ */
+function noteGotTwice(outbox: Outbox, before: Fields, after: Fields, theirs: Change): boolean {
+  const { device: phone } = outbox.clock;
+  if (!theirs.item) return false;
+  const tick = after.get(fieldKey(theirs.item, "item.isCompleted"));
+  const mine = before.get(fieldKey(theirs.item, "item.isCompleted"));
+  const people = new Set(holdersOf(before, theirs.item));
+  if (tick?.value !== true || !mine || !people.has(phone)) return false;
+
+  const note = after.get(fieldKey(theirs.item, "item.gotTwice"));
+  // An older one belongs to an earlier shop.
+  const known = note && compareStamps(note.at, theirs.at) > 0 ? readBoth(note) : null;
+  if (!known?.who.includes(theirs.at.device) && Math.abs(mine.at.ms - theirs.at.ms) < LONGEST_SHOP) people.add(theirs.at.device);
+  // About two others, from before they knew of this phone's tick.
+  if (known && !known.who.includes(phone)) {
+    for (const device of known.who) people.add(device);
+    if (known.outcome === "back") people.delete(known.author);
+  }
+
+  const shown = gotTwice(after, theirs.item)?.who ?? [];
+  if (people.size < 2 || [...people].every((device) => shown.includes(device))) return false;
+  const latest = note && compareStamps(note.at, tick.at) > 0 ? note.at : tick.at;
+  makeAfter(outbox, theirs.item, "item.gotTwice", bothGot([...people]), latest);
+  return true;
+}
+
+/** When the shop going on now began, as in the app (LiveTrip), or null when nobody is shopping. */
+function shopStart(fields: Fields, now: number): number | null {
+  const shops = [...fields.values()].flatMap(({ item, field, value, at }) => {
+    const shop = field === "shopper.shop" && item ? asObject(value) : null;
+    if (!shop || !Number.isInteger(shop.start)) return [];
+    // The server checks a change's own time but not the one inside it.
+    return [{ start: Math.min(number(shop.start), at.ms), changed: at.ms, isDone: shop.stage === "done" }];
+  }).filter(({ start }) => start > now - LONGEST_SHOP);
+  const going = shops.filter(({ isDone }) => !isDone).map(({ start }) => start);
+  if (!going.length) return null;
+  let start = Math.min(...going);
+  // Someone who has finished counts too, when they were there with the others.
+  for (;;) {
+    const earlier = shops.find((shop) => shop.isDone && shop.changed > start && shop.start < start);
+    if (!earlier) return start;
+    start = earlier.start;
+  }
+}
+
+/** Someone said so, or answered "no" to a swap. Only counts in the shop it was said in. */
+function isLeftOut(fields: Fields, itemID: string, start: number | null): boolean {
+  const get = (name: string) => fields.get(fieldKey(itemID, name));
+  if (start === null || get("item.isCompleted")?.value === true) return false;
+  const current = (name: string) => {
+    const change = get(name);
+    return change && change.at.ms >= start ? change.value : undefined;
+  };
+  if (current("item.isLeftOut") === true) return true;
+  const question = asID(asObject(current("item.question"))?.id);
+  const answer = asObject(get("item.answer")?.value);
+  return question !== null && answer?.yes === false && asID(answer.question) === question;
 }

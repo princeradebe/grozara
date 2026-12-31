@@ -121,7 +121,8 @@ export type Clock = {
 
 export const newClock = (device: string): Clock => ({ device, ms: 0, n: 0, lag: null, shared: null });
 
-const timeOn = (clock: Clock, now: number) => Math.max(0, now + (clock.lag ?? 0));
+/** This phone's time, put right by the server's. */
+export const timeOn = (clock: Clock, now: number) => Math.max(0, now + (clock.lag ?? 0));
 
 export function stamp(clock: Clock, now: number): Stamp {
   const wall = timeOn(clock, now);
@@ -141,10 +142,14 @@ export function observe(clock: Clock, seen: Stamp): void {
   // One at the very end of time is broken, and would leave no room after it.
   if (seen.ms >= LATEST_MS) return;
   if (!clock.shared || compareStamps(seen, clock.shared) > 0) clock.shared = seen;
-  if (seen.ms > clock.ms || (seen.ms === clock.ms && seen.n > clock.n)) {
-    clock.ms = seen.ms;
-    clock.n = seen.n;
-  }
+  pass(clock, seen);
+}
+
+/** Keeps later stamps after this one. */
+function pass(clock: Clock, { ms, n }: Stamp): void {
+  if (ms < clock.ms || (ms === clock.ms && n <= clock.n)) return;
+  clock.ms = ms;
+  clock.n = n;
 }
 
 /** Only a clock that can't agree with the server's is put right, so a slow answer never moves one. */
@@ -157,13 +162,29 @@ export function correct(clock: Clock, serverTime: number, sent: number, now: num
 // What waits to be sent ——————————————————————————————————————————————————————————————————————
 
 /** Changes made here that the server doesn't have yet, oldest first, and the clock they came from. */
-export type Outbox = { clock: Clock; pending: Change[] };
+export type Outbox = {
+  clock: Clock;
+  pending: Change[];
+  /** The tick or un-tick that a waiting one here replaced, by item, so that a repeat isn't news. */
+  seen?: Record<string, Stamp>;
+};
 export type Refusal = "tooFarAhead" | "invalid";
 
 /** Only the latest change to a field waits. */
 export function make(outbox: Outbox, item: string, field: string, value: Json, now: number): void {
-  const change: Change = { op: "set", at: stamp(outbox.clock, now), item, field, value, extras: {} };
-  outbox.pending = [...outbox.pending.filter((other) => other.item !== item || other.field !== field), change];
+  add(outbox, { op: "set", at: stamp(outbox.clock, now), item, field, value, extras: {} });
+}
+
+/** Stamped just after the change it is about, so whatever someone does later wins over it. */
+export function makeAfter(outbox: Outbox, item: string, field: string, value: Json, { ms, n }: Stamp): void {
+  const { device } = outbox.clock;
+  const at = n < HIGHEST_COUNTER ? { ms, n: n + 1, device } : { ms: ms + 1, n: 0, device };
+  pass(outbox.clock, at);
+  add(outbox, { op: "set", at, item, field, value, extras: {} });
+}
+
+function add(outbox: Outbox, change: Change): void {
+  outbox.pending = [...outbox.pending.filter(({ item, field }) => item !== change.item || field !== change.field), change];
 }
 
 const isSame = (a: Change, b: Change) => a.item === b.item && a.field === b.field && compareStamps(a.at, b.at) === 0;

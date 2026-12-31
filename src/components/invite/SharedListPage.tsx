@@ -84,7 +84,7 @@ export function SharedListPage({ listID }: { listID: string }) {
 }
 
 function Row({ thing, listID, list }: { thing: Thing; listID: string; list: SharedList }) {
-  const { id, name, details, price, picture, isGot, gotBy, isUndecided } = thing;
+  const { id, name, details, price, picture, isGot, gotBy, isUndecided, isLeftOut } = thing;
   return (
     <li>
       <button
@@ -100,8 +100,9 @@ function Row({ thing, listID, list }: { thing: Thing; listID: string; list: Shar
           {isGot ? <Icon name="tick" className="size-5" /> : null}
         </span>
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-          <span className={`block font-semibold ${isGot ? "text-forest/60 line-through" : ""}`}>{name}</span>
+          <span className={`block font-semibold ${isGot ? "text-forest/60 line-through" : isLeftOut ? "text-forest/60" : ""}`}>{name}</span>
           {details ? <span className="block text-sm text-forest/75">{details}</span> : null}
+          {isLeftOut ? <span className="block text-sm font-semibold text-forest/75">Left out this time</span> : null}
           {isGot && gotBy ? <span className="block text-sm font-semibold text-forest">Got by {gotBy.replace(/^(You|Someone)\b/, (word) => word.toLowerCase())}</span> : null}
         </span>
         {price ? <span className="max-w-24 shrink-0 text-right text-sm font-semibold [overflow-wrap:anywhere]">{price}</span> : null}
